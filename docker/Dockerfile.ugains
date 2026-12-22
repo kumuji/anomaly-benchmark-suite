@@ -1,0 +1,29 @@
+# UGainS inference (a method of the OoDIS tables), to make real predictions for
+# the scoring programs. Needs an NVIDIA GPU. Usage: see docker/README.md.
+#
+# NOT TESTED WITH THE DEFAULT BASE BELOW. We built and ran this file only on a
+# local image with Python 3.10, PyTorch 2.0.1 and CUDA 11.8. The public default
+# has the same PyTorch release with CUDA 11.7 and may need small changes.
+# Any base works in principle if it has Python 3.10+, PyTorch 2.0.x, the matching
+# CUDA compiler (nvcc), git and a C++ compiler: --build-arg BASE_IMAGE=...
+ARG BASE_IMAGE=pytorch/pytorch:2.0.1-cuda11.7-cudnn8-devel
+FROM ${BASE_IMAGE}
+
+RUN pip install --no-cache-dir pytorch-lightning==2.0.9 hydra-core==1.3.2 \
+        omegaconf==2.3.0 pandas==2.1.4 scikit-learn==1.3.2 scipy==1.11.4 \
+        seaborn==0.13.2 einops==0.7.0 safetensors==0.4.5 wandb==0.16.6
+
+RUN git clone https://github.com/kumuji/ugains /opt/ugains \
+    && git -C /opt/ugains checkout 82c0c6d
+
+ENV FORCE_CUDA=1 TORCH_CUDA_ARCH_LIST="7.5;8.0;8.6;8.9" MAX_JOBS=3
+RUN cd /opt/ugains/third_party/pointnet2 && python3 setup.py install
+RUN cd /opt/ugains/ugains/models/mask2former/pixel_decoder/ops \
+    && python3 setup.py install
+
+COPY docker/ugains_predict.py /opt/ugains_predict.py
+RUN useradd --create-home --uid 1000 demo || true
+USER 1000
+WORKDIR /tmp
+ENV PYTHONUNBUFFERED=1 WANDB_MODE=disabled HOME=/tmp
+ENTRYPOINT ["python3", "/opt/ugains_predict.py"]
