@@ -1,0 +1,58 @@
+diff --git a/scoring_program/evaluate.py b/scoring_program/evaluate.py
+index b5f8545..0eb9819 100755
+--- a/scoring_program/evaluate.py
++++ b/scoring_program/evaluate.py
+@@ -35,27 +35,22 @@ def main(submit_path, labels_path , output_path):
+         )
+ 
+         def get_fs_file_info(parts):
+-            parts = parts.name
+-            parts = parts.split("_")
+-            parts = parts[:-1] + parts[-1].split(".")
+-            city, rest = parts[:-5], parts[-5:]
+-            city = ["_".join(city)]
+-            city.extend(rest)
+-            return CsFile(*city)
++            name = parts.name[: -len("_instanceIds.png")]
++            return CsFile(name, "instanceIds", "pred", "", "", "png")
+ 
+         # set some global states in cityscapes evaluation API, before evaluating
+         cityscapes_eval.args.predictionPath = str(
+             postprocessed_files.resolve().absolute()
+         )
+         cityscapes_eval.args.predictionWalk = None
+-        cityscapes_eval.args.gtInstancesFile = str(labels_path / "gtinstances.json")
++        cityscapes_eval.args.gtInstancesFile = str(postprocessed_files / "gtinstances.json")
+         cityscapes_eval.args.JSONOutput = False
+         cityscapes_eval.args.colorized = False
+         cityscapes_eval.args.minRegionSizes = np.array([10, 10, 10])
+         cityscapes_eval.args.quiet = True
+         cityscapes_eval.getCsFileInfo = get_fs_file_info
+ 
+-        groundTruthImgList = sorted(list(labels_path.glob("*.png")))
++        groundTruthImgList = sorted(list(labels_path.rglob("*_instanceIds.png")))
+         groundTruthImgList = [path.resolve().absolute() for path in groundTruthImgList]
+         if len(groundTruthImgList) == 0:
+             print(
+diff --git a/verify_submission.py b/verify_submission.py
+index d2e9a53..8534836 100644
+--- a/verify_submission.py
++++ b/verify_submission.py
+@@ -18,7 +18,7 @@ def verify_submitted_files(
+         print("  2. Checking directory structure... ", end="", flush=True)
+ 
+         directories = {
+-            info.filename.split("/")[0] for info in zip_ref.infolist() if info.is_dir()
++            info.filename.split("/")[0] for info in zip_ref.infolist() if "/" in info.filename
+         }
+         files = {
+             info.filename.split("/")[0]
+@@ -34,7 +34,7 @@ def verify_submitted_files(
+                 )
+             print(CHECKMARK)
+         if task == "detection":
+-            if not (expected_files >= files):
++            if not (expected_files >= files - {"description.txt"}):
+                 raise ValidationException(
+                     f"Files found {files}, expected: {expected_files}"
+                 )
